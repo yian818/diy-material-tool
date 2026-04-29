@@ -2,7 +2,7 @@
   <div class="category-list">
     <div class="category-header">
       <h3>📁 分类</h3>
-      <button class="btn btn-sm btn-outline" @click="$emit('add-category')">
+      <button class="btn btn-sm btn-outline" @click="emit('add-category')">
         ➕ 添加
       </button>
     </div>
@@ -11,9 +11,20 @@
       <li 
         class="category-item"
         :class="{ active: !selectedCategory }"
-        @click="$emit('select-category', null)"
+        @click="emit('select-category', null)"
       >
         <span class="category-name">全部材料</span>
+        <span class="category-count">{{ materialCounts.all || 0 }}</span>
+      </li>
+      
+      <li 
+        v-if="hasUncategorized"
+        class="category-item"
+        :class="{ active: selectedCategory === 'uncategorized' }"
+        @click="emit('select-category', 'uncategorized')"
+      >
+        <span class="category-name">未分类</span>
+        <span class="category-count">{{ materialCounts.uncategorized || 0 }}</span>
       </li>
       
       <li 
@@ -24,10 +35,11 @@
       >
         <span 
           class="category-name"
-          @click="$emit('select-category', category.id)"
+          @click="emit('select-category', category.id)"
         >
           {{ category.name }}
         </span>
+        <span class="category-count">{{ materialCounts[category.id] || 0 }}</span>
         <button 
           class="btn btn-sm btn-danger"
           @click.stop="handleDelete(category)"
@@ -39,7 +51,7 @@
     
     <div v-if="categories.length === 0" class="empty-state">
       <p>暂无分类</p>
-      <button class="btn btn-primary" @click="$emit('add-category')">
+      <button class="btn btn-primary" @click="emit('add-category')">
         添加第一个分类
       </button>
     </div>
@@ -47,23 +59,33 @@
 </template>
 
 <script setup>
+import { computed } from 'vue'
+
 const props = defineProps({
   categories: {
     type: Array,
-    required: true
+    required: true,
+    default: () => []
   },
   selectedCategory: {
     type: String,
     default: null
+  },
+  materialCounts: {
+    type: Object,
+    default: () => ({ all: 0 })
   }
 })
 
 const emit = defineEmits(['select-category', 'add-category', 'delete-category'])
 
+const hasUncategorized = computed(() => {
+  return (props.materialCounts.uncategorized || 0) > 0
+})
+
 const handleDelete = (category) => {
-  if (confirm(`确定要删除分类"${category.name}"吗？`)) {
-    emit('delete-category', category.id)
-  }
+  if (!category || !category.id) return
+  emit('delete-category', category.id)
 }
 </script>
 
@@ -102,6 +124,7 @@ const handleDelete = (category) => {
   cursor: pointer;
   transition: background-color 0.2s ease;
   margin-bottom: 4px;
+  gap: 8px;
 }
 
 .category-item:hover {
@@ -113,8 +136,26 @@ const handleDelete = (category) => {
   color: white;
 }
 
+.category-item.active .category-count {
+  background: rgba(255, 255, 255, 0.2);
+  color: white;
+}
+
 .category-name {
   flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.category-count {
+  font-size: 12px;
+  padding: 2px 8px;
+  background: var(--background);
+  border-radius: 10px;
+  color: var(--text-secondary);
+  font-weight: 500;
+  flex-shrink: 0;
 }
 
 .empty-state {
