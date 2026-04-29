@@ -21,21 +21,21 @@
           <div class="material-actions">
             <button 
               class="btn btn-sm btn-outline"
-              @click="$emit('edit-material', material)"
+              @click="emit('edit-material', material)"
               title="编辑"
             >
               ✏️
             </button>
             <button 
               class="btn btn-sm btn-outline"
-              @click="$emit('view-records', material)"
+              @click="emit('view-records', material)"
               title="查看记录"
             >
               📜
             </button>
             <button 
               class="btn btn-sm btn-danger"
-              @click="$emit('delete-material', material.id)"
+              @click="handleDelete(material.id)"
               title="删除"
             >
               🗑️
@@ -80,11 +80,12 @@
               <div class="quantity-input-group">
                 <input 
                   type="number"
-                  v-model="changeAmount[material.id]"
+                  v-model.number="changeAmount[material.id]"
                   :min="1"
                   class="form-input"
                   style="width: 80px;"
                   placeholder="数量"
+                  @keydown.enter="handleQuickAction(material)"
                 />
                 <button 
                   class="btn btn-sm btn-success"
@@ -117,77 +118,139 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, reactive } from 'vue'
 import { formatDate } from '../utils/storage.js'
 
 const props = defineProps({
   materials: {
     type: Array,
-    required: true
+    required: true,
+    default: () => []
   },
   categories: {
     type: Array,
-    required: true
+    required: true,
+    default: () => []
   }
 })
 
-const emit = defineEmits(['edit-material', 'delete-material', 'update-quantity', 'view-records'])
+const emit = defineEmits(['edit-material', 'delete-material', 'update-quantity', 'view-records', 'error', 'success'])
 
-const changeAmount = ref({})
+const changeAmount = reactive({})
 
 const getCategoryName = (categoryId) => {
+  if (!categoryId) return '未分类'
   const category = props.categories.find(c => c.id === categoryId)
   return category ? category.name : '未分类'
 }
 
+const getQuantityPercent = (material) => {
+  if (!material || material.initialQuantity === undefined || material.initialQuantity === null) {
+    return 0
+  }
+  if (material.initialQuantity === 0) {
+    return material.currentQuantity > 0 ? 100 : 0
+  }
+  return (material.currentQuantity / material.initialQuantity) * 100
+}
+
 const getQuantityClass = (material) => {
-  const percent = (material.currentQuantity / material.initialQuantity) * 100
+  const percent = getQuantityPercent(material)
+  if (material.currentQuantity === 0) return 'danger'
   if (percent <= 10) return 'danger'
   if (percent <= 30) return 'warning'
   return 'success'
 }
 
 const getProgressClass = (material) => {
-  const percent = (material.currentQuantity / material.initialQuantity) * 100
+  const percent = getQuantityPercent(material)
+  if (material.currentQuantity === 0) return 'danger'
   if (percent <= 10) return 'danger'
   if (percent <= 30) return 'warning'
   return 'success'
 }
 
 const getProgressPercent = (material) => {
-  return Math.min((material.currentQuantity / material.initialQuantity) * 100, 100)
+  const percent = getQuantityPercent(material)
+  return Math.min(percent, 100)
+}
+
+const getAmount = (materialId) => {
+  const value = changeAmount[materialId]
+  if (value === undefined || value === null || value === '') {
+    return 0
+  }
+  const num = Number(value)
+  return isNaN(num) ? 0 : Math.floor(num)
+}
+
+const validateAmount = (amount) => {
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { valid: false, message: '请输入有效的数量（必须是大于0的整数）' }
+  }
+  if (!Number.isInteger(amount)) {
+    return { valid: false, message: '数量必须是整数' }
+  }
+  return { valid: true, message: '' }
 }
 
 const handleAddQuantity = (material) => {
-  const amount = parseInt(changeAmount.value[material.id]) || 0
-  if (amount <= 0) {
-    alert('请输入有效的数量')
+  const amount = getAmount(material.id)
+  const validation = validateAmount(amount)
+  
+  if (!validation.valid) {
+    emit('error', validation.message)
     return
   }
+  
   emit('update-quantity', {
     materialId: material.id,
     quantityChange: amount,
     note: '入库'
   })
-  changeAmount.value[material.id] = ''
+  
+  changeAmount[material.id] = ''
 }
 
 const handleUseQuantity = (material) => {
-  const amount = parseInt(changeAmount.value[material.id]) || 0
-  if (amount <= 0) {
-    alert('请输入有效的数量')
+  const amount = getAmount(material.id)
+  const validation = validateAmount(amount)
+  
+  if (!validation.valid) {
+    emit('error', validation.message)
     return
   }
+  
   if (amount > material.currentQuantity) {
-    alert('使用数量不能超过当前余量')
+    emit('error', `使用数量不能超过当前余量（当前余量：${material.currentQuantity}）`)
     return
   }
+  
   emit('update-quantity', {
     materialId: material.id,
     quantityChange: -amount,
     note: '使用'
   })
-  changeAmount.value[material.id] = ''
+  
+  changeAmount[material.id] = ''
+}
+
+const handleQuickAction = (material) => {
+  const amount = getAmount(material.id)
+  if (amount > 0) {
+    if (amount <= material.currentQuantity) {
+      handleUseQuantity(material)
+    } else {
+      emit('error', '数量超过当前余量，请点击"入库"按钮')
+    }
+  }
+}
+
+const handleDelete = (materialId) => {
+  const material = props.materials.find(m => m.id === materialId)
+  if (material && confirm(`确定要删除材料"${material.name}"吗？`)) {
+    emit('delete-material', materialId)
+  }
 }
 </script>
 
