@@ -5,7 +5,12 @@
       <span class="material-count">共 {{ materials.length }} 个材料</span>
     </div>
     
-    <div v-if="materials.length === 0" class="empty-state">
+    <div v-if="loading" class="loading-state">
+      <div class="spinner"></div>
+      <p>加载中...</p>
+    </div>
+    
+    <div v-else-if="materials.length === 0" class="empty-state">
       <p>暂无材料</p>
       <p class="hint">点击上方"添加材料"按钮开始录入</p>
     </div>
@@ -131,6 +136,10 @@ const props = defineProps({
     type: Array,
     required: true,
     default: () => []
+  },
+  loading: {
+    type: Boolean,
+    default: false
   }
 })
 
@@ -247,10 +256,7 @@ const handleQuickAction = (material) => {
 }
 
 const handleDelete = (materialId) => {
-  const material = props.materials.find(m => m.id === materialId)
-  if (material && confirm(`确定要删除材料"${material.name}"吗？`)) {
-    emit('delete-material', materialId)
-  }
+  emit('delete-material', materialId)
 }
 </script>
 
@@ -404,5 +410,30 @@ const handleDelete = (materialId) => {
   font-size: 12px;
   color: var(--text-secondary);
   margin-top: 8px;
+}
+
+.loading-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 60px 20px;
+  color: var(--text-secondary);
+}
+
+.spinner {
+  width: 40px;
+  height: 40px;
+  border: 3px solid var(--border-color);
+  border-top-color: var(--primary-color);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  margin-bottom: 16px;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 </style>

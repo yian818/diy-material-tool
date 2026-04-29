@@ -1,8 +1,11 @@
 export const STORAGE_KEYS = {
   CATEGORIES: 'diy_categories',
   MATERIALS: 'diy_materials',
-  USAGE_RECORDS: 'diy_usage_records'
+  USAGE_RECORDS: 'diy_usage_records',
+  VERSION: 'diy_data_version'
 }
+
+export const CURRENT_VERSION = '1.0.0'
 
 export const StorageError = class extends Error {
   constructor(message, originalError = null) {
@@ -17,6 +20,14 @@ export const DataValidationError = class extends Error {
     super(message)
     this.name = 'DataValidationError'
     this.field = field
+  }
+}
+
+export const DuplicateError = class extends Error {
+  constructor(message, duplicateItem = null) {
+    super(message)
+    this.name = 'DuplicateError'
+    this.duplicateItem = duplicateItem
   }
 }
 
@@ -66,6 +77,30 @@ const validateUsageRecord = (record) => {
     throw new DataValidationError('数量变更必须是数字', 'quantityChange')
   }
   return true
+}
+
+export const migrateData = (version, data) => {
+  if (!version || version === CURRENT_VERSION) {
+    return data
+  }
+  
+  let { categories = [], materials = [], usageRecords = [] } = data
+  
+  console.log(`[Migration] 正在从版本 ${version} 迁移到 ${CURRENT_VERSION}`)
+  
+  if (!version || version < '1.0.0') {
+    materials = materials.map(m => ({
+      ...m,
+      categoryId: m.categoryId || ''
+    }))
+    
+    usageRecords = usageRecords.map(r => ({
+      ...r,
+      note: r.note || (r.quantityChange > 0 ? '入库' : '使用')
+    }))
+  }
+  
+  return { categories, materials, usageRecords }
 }
 
 export const storage = {
@@ -146,6 +181,14 @@ export const storage = {
       console.error('[Storage Error] 清空数据失败:', error)
       return false
     }
+  },
+
+  getVersion() {
+    return this.get(STORAGE_KEYS.VERSION, null)
+  },
+
+  setVersion(version) {
+    return this.set(STORAGE_KEYS.VERSION, version)
   },
 
   getCategories() {
@@ -245,6 +288,54 @@ export const storage = {
   }
 }
 
+export const createMaterialIndex = (materials) => {
+  const byId = new Map()
+  const byName = new Map()
+  
+  materials.forEach(m => {
+    byId.set(m.id, m)
+    
+    const normalizedName = m.name.trim().toLowerCase()
+    if (!byName.has(normalizedName)) {
+      byName.set(normalizedName, [])
+    }
+    byName.get(normalizedName).push(m)
+  })
+  
+  return {
+    byId,
+    byName,
+    
+    getById(id) {
+      return byId.get(id) || null
+    },
+    
+    getByName(name, exactMatch = true) {
+      if (exactMatch) {
+        return byName.get(name.trim().toLowerCase()) || []
+      }
+      const normalizedName = name.trim().toLowerCase()
+      const results = []
+      for (const [key, materials] of byName) {
+        if (key.includes(normalizedName)) {
+          results.push(...materials)
+        }
+      }
+      return results
+    },
+    
+    checkDuplicate(name, excludeId = null) {
+      const normalizedName = name.trim().toLowerCase()
+      const matches = byName.get(normalizedName) || []
+      
+      if (excludeId) {
+        return matches.filter(m => m.id !== excludeId).length > 0
+      }
+      return matches.length > 0
+    }
+  }
+}
+
 export const generateId = () => {
   return Date.now().toString() + '-' + Math.random().toString(36).substr(2, 9)
 }
@@ -261,4 +352,20 @@ export const formatDate = (timestamp) => {
   const hours = String(date.getHours()).padStart(2, '0')
   const minutes = String(date.getMinutes()).padStart(2, '0')
   return `${year}-${month}-${day} ${hours}:${minutes}`
+}
+
+export const safeNumber = (value, defaultValue = 0) => {
+  const num = Number(value)
+  if (isNaN(num) || !isFinite(num)) {
+    return defaultValue
+  }
+  return Math.floor(num)
+}
+
+export const isEmpty = (value) => {
+  if (value === null || value === undefined) return true
+  if (typeof value === 'string') return value.trim() === ''
+  if (Array.isArray(value)) return value.length === 0
+  if (typeof value === 'object') return Object.keys(value).length === 0
+  return false
 }
